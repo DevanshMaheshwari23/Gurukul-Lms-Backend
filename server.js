@@ -24,16 +24,30 @@ const PORT = process.env.PORT || 5000;
 app.set("trust proxy", 1);
 
 // CORS configuration (STRICT + PRODUCTION SAFE)
-const allowedOrigins = [
-  process.env.CLIENT_URL || "https://gurukul-lms-frontend.vercel.app"
-];
+const allowedOrigins =
+  (process.env.CLIENT_URL &&
+    process.env.CLIENT_URL.split(",")
+      .map((o) => o.trim())
+      .filter(Boolean)) ||
+  ["https://gurukul-lms-frontend.vercel.app", "http://localhost:5173"];
 
 const corsOptions = {
   origin: function (origin, callback) {
     // allow requests with no origin (like Postman)
     if (!origin) return callback(null, true);
 
-    if (allowedOrigins.includes(origin)) {
+    const isAllowed =
+      allowedOrigins.includes(origin) ||
+      (() => {
+        try {
+          const { hostname } = new URL(origin);
+          return hostname.endsWith(".vercel.app");
+        } catch (_) {
+          return false;
+        }
+      })();
+
+    if (isAllowed) {
       return callback(null, true);
     } else {
       return callback(new Error("Not allowed by CORS"));
