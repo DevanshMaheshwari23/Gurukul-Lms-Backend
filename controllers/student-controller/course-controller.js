@@ -96,7 +96,9 @@ const checkCoursePurchaseInfo = async (req, res) => {
     });
 
     const ifStudentAlreadyBoughtCurrentCourse =
-      studentCourses.courses.findIndex((item) => item.courseId === id) > -1;
+      studentCourses && Array.isArray(studentCourses.courses)
+        ? studentCourses.courses.findIndex((item) => item.courseId === id) > -1
+        : false;
     res.status(200).json({
       success: true,
       data: ifStudentAlreadyBoughtCurrentCourse,
