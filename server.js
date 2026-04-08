@@ -1,8 +1,11 @@
 require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
-const authRoutes = require("./routes/auth-routes/index");
+
+// Routes
+const authRoutes = require("./routes/auth-routes");
 const mediaRoutes = require("./routes/instructor-routes/media-routes");
 const instructorCourseRoutes = require("./routes/instructor-routes/course-routes");
 const studentViewCourseRoutes = require("./routes/student-routes/course-routes");
@@ -12,33 +15,69 @@ const studentCourseProgressRoutes = require("./routes/student-routes/course-prog
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const MONGO_URI = process.env.MONGO_URI;
 
-const allowedOrigins = (process.env.CLIENT_URL || "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+// ==========================
+// 🔐 SECURITY + MIDDLEWARE
+// ==========================
 
-app.use(
-  cors({
-    origin: allowedOrigins.length > 0 ? allowedOrigins : "*",
-    methods: ["GET", "POST", "DELETE", "PUT"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
-);
+// Trust proxy (important for Render / Vercel deployments)
+app.set("trust proxy", 1);
 
+// CORS configuration (STRICT + PRODUCTION SAFE)
+const allowedOrigins = [
+  process.env.CLIENT_URL || "https://gurukul-lms-frontend.vercel.app"
+];
+
+const corsOptions = {
+  origin: function (origin, callback) {
+    // allow requests with no origin (like Postman)
+    if (!origin) return callback(null, true);
+
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    } else {
+      return callback(new Error("Not allowed by CORS"));
+    }
+  },
+  methods: ["GET", "POST", "PUT", "DELETE"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true
+};
+
+app.use(cors(corsOptions));
+
+// ✅ Handle preflight (CRITICAL)
+app.options("*", cors(corsOptions));
+
+// Body parser
 app.use(express.json());
 
-//database connection
-mongoose
-  .connect(MONGO_URI)
-  .then(() => console.log("mongodb is connected"))
-  .catch((e) => console.log(e));
+// ==========================
+// 📦 DATABASE CONNECTION
+// ==========================
 
-//routes configuration
+mongoose
+  .connect(process.env.MONGO_URI, {
+    serverSelectionTimeoutMS: 5000
+  })
+  .then(() => console.log("✅ MongoDB connected"))
+  .catch((err) => {
+    console.error("❌ MongoDB connection error:", err.message);
+    process.exit(1);
+  });
+
+// ==========================
+// 🚀 ROUTES
+// ==========================
+
 app.get("/", (req, res) => {
-  res.status(200).json({ ok: true, service: "mern-lms-server" });
+  res.status(200).json({
+    success: true,
+    message: "Gurukul LMS Backend Running"
+  });
 });
+
+// Route mounting
 app.use("/auth", authRoutes);
 app.use("/media", mediaRoutes);
 app.use("/instructor/course", instructorCourseRoutes);
@@ -47,14 +86,34 @@ app.use("/student/order", studentViewOrderRoutes);
 app.use("/student/courses-bought", studentCoursesRoutes);
 app.use("/student/course-progress", studentCourseProgressRoutes);
 
-app.use((err, req, res, next) => {
-  console.log(err.stack);
-  res.status(500).json({
+// ==========================
+// ❌ 404 HANDLER
+// ==========================
+
+app.use((req, res) => {
+  res.status(404).json({
     success: false,
-    message: "Something went wrong",
+    message: "Route not found"
   });
 });
 
+// ==========================
+// ⚠️ GLOBAL ERROR HANDLER
+// ==========================
+
+app.use((err, req, res, next) => {
+  console.error("🔥 Error:", err.message);
+
+  res.status(err.status || 500).json({
+    success: false,
+    message: err.message || "Internal Server Error"
+  });
+});
+
+// ==========================
+// 🟢 SERVER START
+// ==========================
+
 app.listen(PORT, () => {
-  console.log(`Server is now running on port ${PORT}`);
+  console.log(`🚀 Server running on port ${PORT}`);
 });
